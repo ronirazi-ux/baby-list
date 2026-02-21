@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>👶 רשימת קניות לתינוק</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  input, textarea { outline: none; }
+  @keyframes spin   { to { transform: rotate(360deg); } }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes pulse  { 0%,100%{opacity:1} 50%{opacity:.45} }
+  @keyframes slideUp { from { transform:translateY(100%); } to { transform:translateY(0); } }
+  .spin     { animation: spin 0.9s linear infinite; display:inline-block; }
+  .fade-up  { animation: fadeUp 0.18s ease both; }
+  .pulse    { animation: pulse 2s ease infinite; }
+  .slide-up { animation: slideUp 0.25s cubic-bezier(.32,.72,0,1) both; }
+  .item-row:hover .del-btn { opacity: 1; }
+  /* Strikethrough done items */
+  .done-text { text-decoration: line-through; color: #94a3b8; }
+</style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+
+<!-- ═══════════════════════════════════════════════════════════
+     SETUP SCREEN (shown when no URL configured)
+════════════════════════════════════════════════════════════════ -->
+<div id="setup-screen" class="hidden max-w-md mx-auto px-5 pt-10 pb-20">
+  <div class="text-center mb-8">
+    <div class="text-6xl mb-3">👶</div>
+    <h1 class="text-2xl font-bold text-slate-800">רשימת קניות לתינוק</h1>
+    <p class="text-slate-500 mt-1.5 text-sm">הגדרה ראשונית — רק פעם אחת</p>
+  </div>
+
+  <!-- Step 1 -->
+  <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 mb-3">
+    <h2 class="font-bold text-slate-800 mb-3 flex items-center gap-2">
+      <span class="bg-blue-600 text-white text-xs rounded-full w-6 h-6 flex items-center justify-center font-bold flex-shrink-0">1</span>
+      צור Google Sheet ו-Apps Script
+    </h2>
+    <ol class="text-sm text-slate-600 space-y-1.5 leading-relaxed">
+      <li>פתח <a href="https://sheets.google.com" target="_blank" class="text-blue-600 underline font-medium">sheets.google.com</a> → צור גיליון חדש</li>
+      <li>לחץ <strong>Extensions → Apps Script</strong></li>
+      <li>מחק הכל, הדבק את קוד <code class="bg-slate-100 px-1 rounded text-xs">AppsScript.gs</code></li>
+      <li>לחץ <strong>Deploy → New Deployment → Web App</strong></li>
+      <li>הגדר:
+        <span class="block mr-4 mt-0.5 text-slate-500">Execute as: <strong class="text-slate-700">Me</strong></span>
+        <span class="block mr-4 text-slate-500">Who has access: <strong class="text-slate-700">Anyone (even anonymous)</strong></span>
+      </li>
+      <li>לחץ <strong>Deploy</strong> ← העתק את ה-URL</li>
+    </ol>
+  </div>
+
+  <!-- Step 2 -->
+  <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+    <h2 class="font-bold text-slate-800 mb-3 flex items-center gap-2">
+      <span class="bg-blue-600 text-white text-xs rounded-full w-6 h-6 flex items-center justify-center font-bold flex-shrink-0">2</span>
+      הדבק את ה-URL כאן
+    </h2>
+    <input id="url-input" type="url" dir="ltr"
+      placeholder="https://script.google.com/macros/s/..."
+      class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm mb-3 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all" />
+    <button onclick="connectScript()"
+      class="w-full bg-blue-600 text-white rounded-xl py-3 font-bold text-sm hover:bg-blue-700 active:scale-[.98] transition-all shadow-md">
+      חבר ← טען רשימה
+    </button>
+    <p id="setup-error" class="text-red-500 text-xs text-center mt-2 hidden"></p>
+  </div>
+
+  <!-- Share note -->
+  <div class="bg-blue-50 border border-blue-100 rounded-2xl p-4 mt-3 text-sm text-blue-700 leading-relaxed">
+    💡 <strong>לשיתוף עם בת הזוג:</strong> שלח לה את קובץ ה-HTML + אותו URL. שתיכם מחוברים לאותה רשימה.
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     MAIN APP
+════════════════════════════════════════════════════════════════ -->
+<div id="app-screen" class="hidden pb-24">
+
+  <!-- ── Header ─────────────────────────────────────────────── -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 pt-4 pb-3 shadow-sm">
+    <div class="max-w-2xl mx-auto">
+      <!-- Top row -->
+      <div class="flex items-center justify-between mb-3">
+        <!-- Left: action buttons -->
+        <div class="flex items-center gap-2">
+          <button onclick="openShare()" title="שתף"
+            class="p-2 bg-blue-50 text-blue-600 rounded-full hover:bg-blue-100 active:scale-95 transition-all">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+            </svg>
+          </button>
+          <button onclick="manualRefresh()" id="refresh-btn" title="רענן"
+            class="p-2 bg-slate-100 text-slate-500 rounded-full hover:bg-slate-200 active:scale-95 transition-all">
+            <svg id="refresh-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+          </button>
+          <button onclick="openSettings()" title="הגדרות"
+            class="p-2 bg-slate-100 text-slate-500 rounded-full hover:bg-slate-200 active:scale-95 transition-all">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+          </button>
+        </div>
+        <!-- Right: title -->
+        <div class="text-right">
+          <h1 class="text-lg font-bold text-slate-800 leading-tight">רשימת קניות לתינוק 👶</h1>
+          <div class="flex items-center justify-end gap-1.5 mt-0.5">
+            <span id="sync-text" class="text-[10px] text-slate-400">טוען...</span>
+            <span id="sync-dot" class="w-2 h-2 rounded-full bg-slate-300 transition-colors"></span>
+          </div>
+        </div>
+      </div>
+      <!-- Progress bar -->
+      <div class="flex justify-between text-[10px] font-bold text-slate-400 mb-1">
+        <span id="prog-pct">0%</span>
+        <span id="prog-count">0/0 פריטים</span>
+      </div>
+      <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+        <div id="prog-bar" class="bg-blue-600 h-full rounded-full transition-all duration-700" style="width:0"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── Content ─────────────────────────────────────────────── -->
+  <div class="max-w-2xl mx-auto px-4 pt-4 space-y-3">
+
+    <!-- Add item form -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+      <div class="flex gap-2 mb-3">
+        <input id="new-text" type="text" placeholder="הוספת פריט חדש..."
+          class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all"
+          onkeydown="if(event.key==='Enter') submitAdd()" />
+        <button onclick="submitAdd()"
+          class="bg-blue-600 text-white rounded-xl px-3.5 shadow hover:bg-blue-700 active:scale-95 transition-all flex-shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+          </svg>
+        </button>
+      </div>
+      <!-- Category selector -->
+      <div id="cat-selector" class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5"></div>
+    </div>
+
+    <!-- Items grouped by category -->
+    <div id="item-list" class="space-y-3"></div>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     EDIT BOTTOM SHEET
+════════════════════════════════════════════════════════════════ -->
+<div id="edit-overlay" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm" onclick="closeEdit()"></div>
+<div id="edit-sheet" class="hidden fixed bottom-0 left-0 right-0 z-50 bg-white rounded-t-3xl shadow-2xl p-6 slide-up"
+  style="max-height:80vh; overflow-y:auto;">
+  <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-5"></div>
+  <h3 id="edit-title" class="text-base font-bold text-slate-800 mb-3 text-right"></h3>
+  <input id="edit-input" type="text" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all mb-3" />
+  <div class="flex gap-2">
+    <button onclick="closeEdit()" class="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50">ביטול</button>
+    <button onclick="saveEdit()"  class="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 active:scale-[.98] transition-all shadow">שמור</button>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     SHARE MODAL
+════════════════════════════════════════════════════════════════ -->
+<div id="share-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+  <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-7 text-right slide-up">
+    <button onclick="closeModal('share-modal')" class="float-left -mt-1 p-1.5 text-slate-400 hover:text-slate-600">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+    <h3 class="text-lg font-black text-slate-800 mb-1">שתף עם בת הזוג 💑</h3>
+    <p class="text-sm text-slate-500 mb-5 leading-relaxed">
+      שלחי לה את קובץ ה-HTML הזה ואת ה-URL של הסקריפט. כל אחד עם הקובץ + אותו URL = אותה רשימה בזמן אמת.
+    </p>
+    <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 mb-4">
+      <p class="text-[10px] font-black text-slate-400 uppercase mb-1">ה-URL של הסקריפט:</p>
+      <p id="share-url-display" class="text-xs font-mono text-slate-600 break-all leading-relaxed"></p>
+    </div>
+    <button onclick="copyScriptUrl()"
+      class="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 text-white rounded-xl font-bold text-sm hover:bg-blue-700 active:scale-[.98] transition-all shadow-lg mb-3">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+      העתק URL
+    </button>
+    <p class="text-[10px] text-center text-slate-400">כל שינוי מסונכרן לשניכם 🔄</p>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     SETTINGS MODAL
+════════════════════════════════════════════════════════════════ -->
+<div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+  <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-7 text-right slide-up">
+    <button onclick="closeModal('settings-modal')" class="float-left -mt-1 p-1.5 text-slate-400 hover:text-slate-600">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+    <h3 class="text-lg font-black text-slate-800 mb-4">הגדרות</h3>
+    <p class="text-xs font-bold text-slate-400 uppercase mb-1.5">Apps Script URL</p>
+    <input id="settings-url" type="url" dir="ltr"
+      class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs mb-3 font-mono focus:border-blue-400 transition-all" />
+    <button onclick="saveSettings()"
+      class="w-full py-3 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 active:scale-[.98] transition-all">
+      שמור ורענן
+    </button>
+    <div class="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-400 text-center">
+      <span id="settings-last-sync">—</span>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     TOAST
+════════════════════════════════════════════════════════════════ -->
+<div id="toast" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-5 py-2.5 rounded-xl text-sm font-bold shadow-2xl z-50 fade-up pointer-events-none whitespace-nowrap"></div>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════════════════════════ -->
+<script>
+// ─────────────────────────────────────────────────────────────
+//  CONFIG
+// ─────────────────────────────────────────────────────────────
+const CATS = {
+  'תינוק חדש':     { emoji:'👶', cls:'bg-blue-100 text-blue-700' },
+  'יציאה מהבית':   { emoji:'🛒', cls:'bg-green-100 text-green-700' },
+  'האכלה':          { emoji:'🍼', cls:'bg-orange-100 text-orange-700' },
+  'ציוד לאמא':     { emoji:'💗', cls:'bg-pink-100 text-pink-700' },
+  'רחצה וטיפוח':   { emoji:'🛁', cls:'bg-cyan-100 text-cyan-700' },
+  'לבוש וטקסטיל':  { emoji:'👕', cls:'bg-purple-100 text-purple-700' },
+  'היגיינה':        { emoji:'🛡️', cls:'bg-teal-100 text-teal-700' },
+};
+
+const STORAGE_URL_KEY = 'babylist_script_url';
+const POLL_INTERVAL   = 30000; // auto-refresh every 30 sec
+
+// ─────────────────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────────────────
+let scriptUrl    = localStorage.getItem(STORAGE_URL_KEY) || '';
+let items        = [];
+let selectedCat  = Object.keys(CATS)[0];
+let collapsed    = {};
+let editState    = null;   // { id, field }
+let pollTimer    = null;
+let lastSyncTime = null;
+
+// ─────────────────────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  if (scriptUrl) {
+    showApp();
+    loadItems();
+    startPolling();
+  } else {
+    showSetup();
+  }
+});
+
+function showSetup() {
+  $('setup-screen').classList.remove('hidden');
+  $('app-screen').classList.add('hidden');
+}
+
+function showApp() {
+  $('setup-screen').classList.add('hidden');
+  $('app-screen').classList.remove('hidden');
+  renderCatSelector();
+}
+
+// ─────────────────────────────────────────────────────────────
+//  API
+// ─────────────────────────────────────────────────────────────
+async function apiGet() {
+  const res = await fetch(scriptUrl, {
+    cache: 'no-store',
+    redirect: 'follow',
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+function apiPost(params) {
+  // Apps Script POST via form submission trick to avoid CORS preflight
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = scriptUrl;
+  form.target = '_blank_hidden_';  // post to hidden iframe
+  Object.entries(params).forEach(([k, v]) => {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = k;
+    input.value = v;
+    form.appendChild(input);
+  });
+
+  // Hidden iframe to absorb the response
+  let iframe = document.getElementById('_post_iframe_');
+  if (!iframe) {
+    iframe = document.createElement('iframe');
+    iframe.name = '_blank_hidden_';
+    iframe.id   = '_post_iframe_';
+    iframe.style.display = 'none';
+    document.body.appendChild(iframe);
+  }
+
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+  setTimeout(loadItems, 1500);
+}
+
+async function loadItems(silent = false) {
+  if (!silent) setSyncState('loading');
+  try {
+    const data = await apiGet();
+    if (data.empty) {
+      // Sheet is empty — seed it
+      setSyncState('loading');
+      apiPost({ action: 'seed' });
+      return;
+    }
+    if (data.error) throw new Error(data.error);
+    items = data.items || [];
+    render();
+    setSyncState('ok');
+    lastSyncTime = new Date();
+    $('settings-last-sync').textContent = 'עדכון אחרון: ' + lastSyncTime.toLocaleTimeString('he-IL');
+  } catch (err) {
+    setSyncState('error');
+    if (!silent) toast('שגיאת טעינה — בדוק חיבור ו-URL');
+    console.error(err);
+  }
+}
+
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(() => loadItems(true), POLL_INTERVAL);
+}
+
+// ─────────────────────────────────────────────────────────────
+//  ACTIONS (optimistic UI + async write)
+// ─────────────────────────────────────────────────────────────
+function toggleItem(id) {
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  item.bought = !item.bought;
+  render();
+  apiPost({ action: 'toggle', id, bought: item.bought.toString() });
+}
+
+function submitAdd() {
+  const input = $('new-text');
+  const text  = input.value.trim();
+  if (!text) return;
+  const id = 'tmp_' + Date.now();
+  items.push({ id, text, category: selectedCat, bought: false, note: '', link: '', createdAt: Date.now() });
+  input.value = '';
+  input.focus();
+  render();
+  apiPost({ action: 'add', text, category: selectedCat });
+}
+
+function deleteItem(id) {
+  items = items.filter(i => i.id !== id);
+  render();
+  apiPost({ action: 'delete', id });
+}
+
+function openEdit(id, field) {
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  editState = { id, field };
+  const titles = { text: 'ערוך שם', note: 'הערה', link: 'לינק למוצר' };
+  $('edit-title').textContent = titles[field] || field;
+  const input = $('edit-input');
+  input.value = item[field] || '';
+  input.type  = field === 'link' ? 'url' : 'text';
+  input.dir   = field === 'link' ? 'ltr' : 'rtl';
+  input.placeholder = field === 'link' ? 'https://...' : '';
+  $('edit-overlay').classList.remove('hidden');
+  $('edit-sheet').classList.remove('hidden');
+  setTimeout(() => input.focus(), 150);
+}
+
+function saveEdit() {
+  if (!editState) return;
+  const { id, field } = editState;
+  let value = $('edit-input').value.trim();
+  if (field === 'link' && value && !value.startsWith('http')) value = 'https://' + value;
+  if (field === 'text' && !value) { closeEdit(); return; }
+  const item = items.find(i => i.id === id);
+  if (item) item[field] = value;
+  closeEdit();
+  render();
+  apiPost({ action: 'update', id, field, value });
+}
+
+function closeEdit() {
+  editState = null;
+  $('edit-overlay').classList.add('hidden');
+  $('edit-sheet').classList.add('hidden');
+}
+
+// ─────────────────────────────────────────────────────────────
+//  RENDER
+// ─────────────────────────────────────────────────────────────
+function render() {
+  updateProgress();
+  renderItems();
+}
+
+function updateProgress() {
+  const total  = items.length;
+  const bought = items.filter(i => i.bought).length;
+  const pct    = total > 0 ? Math.round(bought / total * 100) : 0;
+  $('prog-pct').textContent   = pct + '%';
+  $('prog-count').textContent = bought + '/' + total + ' פריטים';
+  $('prog-bar').style.width   = pct + '%';
+}
+
+function renderCatSelector() {
+  $('cat-selector').innerHTML = Object.keys(CATS).map(cat => `
+    <button onclick="selectCat('${esc(cat)}')" id="catbtn-${esc(cat)}"
+      class="whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-bold border transition-all flex-shrink-0
+        ${cat === selectedCat ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-400'}">
+      ${esc(cat)}
+    </button>`
+  ).join('');
+}
+
+function selectCat(cat) {
+  selectedCat = cat;
+  renderCatSelector();
+}
+
+function renderItems() {
+  const groups = {};
+  Object.keys(CATS).forEach(c => groups[c] = []);
+  items.forEach(item => {
+    const c = item.category || Object.keys(CATS)[0];
+    if (!groups[c]) groups[c] = [];
+    groups[c].push(item);
+  });
+
+  $('item-list').innerHTML = Object.entries(groups)
+    .map(([cat, catItems]) => renderCategory(cat, catItems))
+    .join('');
+}
+
+function renderCategory(cat, catItems) {
+  const info    = CATS[cat] || { emoji: '📦', cls: 'bg-slate-100 text-slate-700' };
+  const bought  = catItems.filter(i => i.bought).length;
+  const isColl  = collapsed[cat];
+  const sorted  = [...catItems].sort((a, b) => (a.bought === b.bought ? 0 : a.bought ? 1 : -1));
+
+  return `
+<section class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden fade-up">
+  <button onclick="toggleCat('${esc(cat)}')"
+    class="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors">
+    <div class="text-slate-300">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="${isColl ? 'M19 9l-7 7-7-7' : 'M5 15l7-7 7 7'}"/>
+      </svg>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="text-right">
+        <div class="font-bold text-slate-800 text-sm">${esc(cat)}</div>
+        <div class="text-[10px] font-bold text-slate-400">${bought}/${catItems.length}</div>
+      </div>
+      <div class="text-base p-2 rounded-lg ${info.cls}">${info.emoji}</div>
+    </div>
+  </button>
+  ${!isColl ? `<div class="divide-y divide-slate-50">${sorted.map(renderItem).join('')}</div>` : ''}
+</section>`;
+}
+
+function renderItem(item) {
+  const hostname = item.link
+    ? (() => { try { return new URL(item.link).hostname.replace(/^www\./, ''); } catch { return 'לינק'; } })()
+    : '';
+  const bought = item.bought;
+
+  return `
+<div class="item-row group flex items-start gap-3 px-4 py-3 hover:bg-slate-50/60 transition-colors" data-id="${esc(item.id)}">
+
+  <!-- Checkbox -->
+  <button onclick="toggleItem('${esc(item.id)}')"
+    class="mt-0.5 flex-shrink-0 transition-colors ${bought ? 'text-green-500' : 'text-slate-200 hover:text-blue-400'}">
+    ${bought
+      ? `<svg class="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
+           <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
+         </svg>`
+      : `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 20 20">
+           <circle cx="10" cy="10" r="8.5" stroke-width="1.5"/>
+         </svg>`
+    }
+  </button>
+
+  <!-- Content -->
+  <div class="flex-1 min-w-0">
+    <!-- Name row -->
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <span onclick="openEdit('${esc(item.id)}','text')"
+        class="text-sm font-medium cursor-pointer hover:text-blue-600 transition-colors ${bought ? 'done-text' : 'text-slate-800'}"
+        title="לחץ לעריכה">${esc(item.text)}</span>
+
+      ${!bought ? `
+        <!-- Note icon -->
+        <button onclick="openEdit('${esc(item.id)}','note')"
+          class="text-slate-300 hover:text-blue-500 transition-colors" title="הערה">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+          </svg>
+        </button>
+        <!-- Link icon -->
+        <button onclick="openEdit('${esc(item.id)}','link')"
+          class="transition-colors ${item.link ? 'text-blue-400 hover:text-blue-600' : 'text-slate-300 hover:text-blue-500'}" title="לינק">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
+          </svg>
+        </button>
+      ` : ''}
+    </div>
+
+    <!-- Note badge -->
+    ${item.note ? `
+      <button onclick="openEdit('${esc(item.id)}','note')"
+        class="mt-1 inline-flex items-center gap-1 text-[10px] text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full hover:bg-blue-100 transition-colors max-w-[200px]">
+        <svg class="w-2.5 h-2.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span class="truncate">${esc(item.note)}</span>
+      </button>` : ''}
+
+    <!-- Link badge -->
+    ${item.link ? `
+      <a href="${esc(item.link)}" target="_blank" onclick="event.stopPropagation()"
+        class="mt-1 inline-flex items-center gap-1 text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full hover:bg-emerald-100 transition-colors max-w-[200px] ml-1">
+        <svg class="w-2.5 h-2.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+        </svg>
+        <span class="truncate">${esc(hostname)}</span>
+      </a>` : ''}
+  </div>
+
+  <!-- Delete button -->
+  <button onclick="confirmDelete('${esc(item.id)}')"
+    class="del-btn opacity-0 text-slate-200 hover:text-red-400 active:text-red-500 transition-all mt-0.5 flex-shrink-0"
+    title="מחק">
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+    </svg>
+  </button>
+
+</div>`;
+}
+
+// ─────────────────────────────────────────────────────────────
+//  UI HELPERS
+// ─────────────────────────────────────────────────────────────
+function toggleCat(cat) {
+  collapsed[cat] = !collapsed[cat];
+  renderItems();
+}
+
+function confirmDelete(id) {
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  if (confirm(`מחק "${item.text}"?`)) deleteItem(id);
+}
+
+let _toastTimer;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.add('hidden'), 2500);
+}
+
+function setSyncState(state) {
+  const dot  = $('sync-dot');
+  const text = $('sync-text');
+  const icon = $('refresh-icon');
+  if (state === 'loading') {
+    dot.className  = 'w-2 h-2 rounded-full bg-amber-400 pulse';
+    text.textContent = 'מסנכרן...';
+    icon.classList.add('spin');
+  } else if (state === 'ok') {
+    dot.className  = 'w-2 h-2 rounded-full bg-green-500';
+    text.textContent = 'מסונכרן ✓';
+    icon.classList.remove('spin');
+  } else {
+    dot.className  = 'w-2 h-2 rounded-full bg-red-400';
+    text.textContent = 'שגיאת חיבור';
+    icon.classList.remove('spin');
+  }
+}
+
+function manualRefresh() {
+  loadItems();
+}
+
+// ─────────────────────────────────────────────────────────────
+//  SETUP SCREEN
+// ─────────────────────────────────────────────────────────────
+async function connectScript() {
+  const url = $('url-input').value.trim();
+  $('setup-error').classList.add('hidden');
+  if (!url || !url.startsWith('https://script.google.com')) {
+    $('setup-error').textContent = 'נא להזין URL תקין של Apps Script';
+    $('setup-error').classList.remove('hidden');
+    return;
+  }
+  scriptUrl = url;
+  localStorage.setItem(STORAGE_URL_KEY, url);
+  showApp();
+  await loadItems();
+  startPolling();
+}
+
+// ─────────────────────────────────────────────────────────────
+//  MODALS
+// ─────────────────────────────────────────────────────────────
+function openShare() {
+  $('share-url-display').textContent = scriptUrl || '(לא מוגדר)';
+  openModal('share-modal');
+}
+
+function openSettings() {
+  $('settings-url').value = scriptUrl;
+  openModal('settings-modal');
+}
+
+async function saveSettings() {
+  const url = $('settings-url').value.trim();
+  if (!url) return;
+  scriptUrl = url;
+  localStorage.setItem(STORAGE_URL_KEY, url);
+  closeModal('settings-modal');
+  await loadItems();
+}
+
+function copyScriptUrl() {
+  navigator.clipboard.writeText(scriptUrl).then(() => {
+    toast('URL הועתק 🔗');
+    closeModal('share-modal');
+  }).catch(() => toast('לא ניתן להעתיק — העתק ידנית'));
+}
+
+function openModal(id) {
+  $(id).classList.remove('hidden');
+}
+
+function closeModal(id) {
+  $(id).classList.add('hidden');
+}
+
+// Close modals on backdrop click
+['share-modal','settings-modal'].forEach(id => {
+  $(id).addEventListener('click', e => { if (e.target === $(id)) closeModal(id); });
+});
+
+// Edit sheet keyboard support
+$('edit-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') saveEdit();
+  if (e.key === 'Escape') closeEdit();
+});
+
+// ─────────────────────────────────────────────────────────────
+//  UTILITIES
+// ─────────────────────────────────────────────────────────────
+function $(id) { return document.getElementById(id); }
+
+function esc(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+</script>
+</body>
+</html>
